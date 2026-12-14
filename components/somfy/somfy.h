@@ -37,6 +37,12 @@ class SomfyComponent : public Component, public remote_base::RemoteReceiverListe
   bool on_receive(remote_base::RemoteReceiveData data) override;
   void send_command(SomfyCommand command, uint32_t repeat = 4);
   void set_code(uint16_t code);
+  uint16_t get_code() const { return this->code_; }
+  void set_initial_code(uint16_t code) {
+    this->initial_code_ = code;
+    this->has_initial_code_ = true;
+  }
+  void set_save_immediately(bool save_immediately) { this->save_immediately_ = save_immediately; }
   void set_tx(remote_transmitter::RemoteTransmitterComponent *tx) { this->tx_ = tx; }
   void set_address(uint32_t address) { this->address_ = address; }
   void add_sensor(SomfySensor *sensor) { this->sensors_.push_back(sensor); }
@@ -47,7 +53,11 @@ class SomfyComponent : public Component, public remote_base::RemoteReceiverListe
   remote_transmitter::RemoteTransmitterComponent *tx_{nullptr};
   ESPPreferenceObject preferences_;
   uint32_t address_;
-  uint16_t code_;
+  void save_code_(bool sync);
+  uint16_t code_{0};
+  uint16_t initial_code_{0};
+  bool has_initial_code_{false};
+  bool save_immediately_{false};
   std::vector<SomfySensor *> sensors_;
   CallbackManager<void(uint32_t, uint8_t, uint16_t)> command_callback_;
 };

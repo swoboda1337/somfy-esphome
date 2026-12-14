@@ -15,6 +15,7 @@ void SomfyComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Somfy:");
   ESP_LOGCONFIG(TAG, "  Name: %" PRIx32, this->address_);
   ESP_LOGCONFIG(TAG, "  Code: %" PRIu16, this->code_);
+  ESP_LOGCONFIG(TAG, "  Save immediately: %s", YESNO(this->save_immediately_));
 }
 
 void SomfyComponent::setup() {
@@ -23,13 +24,27 @@ void SomfyComponent::setup() {
   snprintf(key, sizeof(key), "Somfy: %08" PRIx32, this->address_);
   uint32_t type = fnv1_hash(std::string(key));
   this->preferences_ = global_preferences->make_preference<uint16_t>(type);
-  this->preferences_.load(&this->code_);
+  if (!this->preferences_.load(&this->code_) && this->has_initial_code_) {
+    // Nothing stored yet (first boot): start at the configured code and write it to flash right away
+    ESP_LOGW(TAG, "Somfy %06" PRIX32 ": no stored code, starting at %" PRIu16, this->address_, this->initial_code_);
+    this->code_ = this->initial_code_;
+    this->save_code_(true);
+  }
+}
+
+void SomfyComponent::save_code_(bool sync) {
+  this->preferences_.save(&this->code_);
+  // Preferences are normally written to flash every flash_write_interval (default 1 min); a power cut
+  // before that would make the next commands reuse codes the motor has already seen, which it ignores
+  if (sync) {
+    global_preferences->sync();
+  }
 }
 
 void SomfyComponent::set_code(uint16_t code) {
   ESP_LOGD(TAG, "Somfy updating code to %" PRIu16 " from %" PRIu16, code, this->code_);
   this->code_ = code;
-  this->preferences_.save(&this->code_);
+  this->save_code_(this->save_immediately_);
 }
 
 void SomfyComponent::send_command(SomfyCommand command, uint32_t repeat) {
@@ -59,7 +74,7 @@ void SomfyComponent::send_command(SomfyCommand command, uint32_t repeat) {
 
   // update code
   this->code_ += 1;
-  this->preferences_.save(&this->code_);
+  this->save_code_(this->save_immediately_);
 
   // send frame
   auto call = this->tx_->transmit();

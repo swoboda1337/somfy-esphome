@@ -14,6 +14,8 @@ CONF_COMMAND = "command"
 CONF_REPEAT = "repeat"
 CONF_CODE = "code"
 CONF_ON_COMMAND = "on_command"
+CONF_INITIAL_CODE = "initial_code"
+CONF_SAVE_IMMEDIATELY = "save_immediately"
 
 somfy_ns = cg.esphome_ns.namespace("somfy")
 SomfyComponent = somfy_ns.class_("SomfyComponent", cg.Component)
@@ -50,6 +52,8 @@ CONFIG_SCHEMA = cv.Schema(
             remote_receiver.RemoteReceiverComponent
         ),
         cv.Required(CONF_ADDRESS): cv.hex_uint32_t,
+        cv.Optional(CONF_INITIAL_CODE): cv.uint16_t,
+        cv.Optional(CONF_SAVE_IMMEDIATELY, default=False): cv.boolean,
         cv.Optional(CONF_ON_COMMAND): automation.validate_automation(
             {
                 cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(SomfyCommandTrigger),
@@ -65,6 +69,9 @@ async def to_code(config: ConfigType) -> None:
     cg.add(var.set_tx(transmitter))
     await remote_base.register_listener(var, config)
     cg.add(var.set_address(config[CONF_ADDRESS]))
+    if CONF_INITIAL_CODE in config:
+        cg.add(var.set_initial_code(config[CONF_INITIAL_CODE]))
+    cg.add(var.set_save_immediately(config[CONF_SAVE_IMMEDIATELY]))
     for conf in config.get(CONF_ON_COMMAND, []):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(
