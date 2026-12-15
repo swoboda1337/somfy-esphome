@@ -194,13 +194,23 @@ somfy:
 ```
 
 The current code can be read in a lambda with `id(remote_1).get_code()`, for example to show it in Home Assistant
-as a backup:
+as a backup. A text sensor shows it as a plain number: Home Assistant ignores `accuracy_decimals` on a numeric
+sensor without a unit or state class and shows "1200.0", and a state class would add long-term statistics.
+A long `update_interval` with a `component.update` after each command keeps it current without polling:
 
 ```yaml
-sensor:
+text_sensor:
   - platform: template
     name: "Somfy remote 1 code"
-    lambda: 'return id(remote_1).get_code();'
-    update_interval: 60s
-    accuracy_decimals: 0
+    id: remote_1_code
+    lambda: 'return to_string(id(remote_1).get_code());'
+    update_interval: 1h
+
+cover:
+  - platform: template
+    name: "Somfy cover 1"
+    optimistic: true
+    open_action:
+      - somfy.send_command: {id: remote_1, command: UP}
+      - component.update: remote_1_code
 ```
