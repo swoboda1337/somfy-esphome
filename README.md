@@ -169,3 +169,48 @@ Example yaml for Somfy:
               command: UP
               repeat: 1
         optimistic: true
+
+## Rolling code
+
+Each `somfy:` entry keeps its rolling code in the ESPHome preferences. Two optional settings:
+
+- `initial_code`: the code to start at when nothing is stored yet (first boot, or after moving remotes from
+  another device). Without it the code starts at 0. Once a code is stored, this setting is ignored; use the
+  `somfy.set_code` action to change it later.
+- `save_immediately` (default `false`): write the code to flash after every command instead of at the next
+  `flash_write_interval` (default 1 min). Without it, a power cut within that minute makes the next commands reuse
+  codes the motor has already seen, and the motor ignores them until the code has passed them again. The cost is
+  one flash write per command.
+
+On an ESP8266, ESPHome keeps preferences in RTC memory unless `restore_from_flash: true` is set under `esp8266:`.
+RTC memory survives a reboot but not a power cut, so set it there.
+
+```yaml
+somfy:
+  - address: 0x111111
+    id: remote_1
+    initial_code: 1200
+    save_immediately: true
+```
+
+The current code can be read in a lambda with `id(remote_1).get_code()`, for example to show it in Home Assistant
+as a backup. A text sensor shows it as a plain number: Home Assistant ignores `accuracy_decimals` on a numeric
+sensor without a unit or state class and shows "1200.0", and a state class would add long-term statistics.
+A long `update_interval` with a `component.update` after each command keeps it current without polling:
+
+```yaml
+text_sensor:
+  - platform: template
+    name: "Somfy remote 1 code"
+    id: remote_1_code
+    lambda: 'return to_string(id(remote_1).get_code());'
+    update_interval: 1h
+
+cover:
+  - platform: template
+    name: "Somfy cover 1"
+    optimistic: true
+    open_action:
+      - somfy.send_command: {id: remote_1, command: UP}
+      - component.update: remote_1_code
+```
